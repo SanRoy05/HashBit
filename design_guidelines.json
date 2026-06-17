@@ -1,0 +1,157 @@
+{
+  "app_name": "CloudHash Simulator",
+  "personality": "7 Dark-First Utility DARK",
+  "personality_one_liner": "A sleek, command-center dashboard for live crypto mining, prioritizing high-contrast metrics, OLED-friendly dark surfaces, and a sharp, tactical aesthetic.",
+  "color": {
+    "surface": "#0B0E14",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#151A22",
+    "onSurfaceSecondary": "#A1ABB9",
+    "surfaceTertiary": "#1E2430",
+    "onSurfaceTertiary": "#818C9C",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#0B0E14",
+    "brand": "#F7931A",
+    "brandPrimary": "#FFB020",
+    "onBrandPrimary": "#0B0E14",
+    "brandSecondary": "#D98311",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#3D2708",
+    "onBrandTertiary": "#FFC04D",
+    "success": "#00E676",
+    "onSuccess": "#00331A",
+    "warning": "#FFC400",
+    "onWarning": "#332700",
+    "error": "#FF3B30",
+    "onError": "#4D0C07",
+    "info": "#E2E8F0",
+    "onInfo": "#0B0E14",
+    "border": "#2A3241",
+    "borderStrong": "#3A4556",
+    "divider": "#1E2430"
+  },
+  "typography": {
+    "displayFontFamily": "Rajdhani",
+    "textFontFamily": "IBM Plex Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous vertical breathing room for metrics; tight internal card padding for dense data.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 4,
+    "md": 8,
+    "lg": 12,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Bottom tab bar background",
+      "Sticky headers above scrolling content",
+      "Featured alerts over live charts"
+    ],
+    "dont's": [
+      "Dense data list items",
+      "Form inputs",
+      "Standard stat cards"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Auth / Login",
+      "purpose": "Secure gateway into the mining dashboard.",
+      "states": {
+        "loading": "Centered glowing brand spinner.",
+        "empty": "N/A",
+        "error": "Full-width red border error card at the top."
+      },
+      "layout": "Large numeric input fields or sleek text inputs. Top area features the CloudHash wordmark and logo. A prominent 'Sign In' CTA anchored at the bottom inside KeyboardAvoidingView."
+    },
+    {
+      "name": "Mining Dashboard (Home)",
+      "purpose": "Command-center overview of simulated mining performance and live metrics.",
+      "states": {
+        "loading": "Skeleton grids for the stat cards.",
+        "empty": "Illustration of offline rig + 'Start Your First Miner' CTA.",
+        "error": "Warning banner showing connection issues with retry button."
+      },
+      "layout": "Top App Bar: User status + network connectivity badge. Primary KPI Section: Huge BTC balance in Rajdhani, smaller USD value below. Metrics Grid (2 columns): Live Hash Rate (with glowing green success accent if active), 24H Est. Earnings, Active Workers, Uptime. Main Chart: Hash rate over time. Bottom section: List of recent block rewards/alerts."
+    },
+    {
+      "name": "Contracts / Miners",
+      "purpose": "Shop for virtual mining rigs/plans to upgrade hash power.",
+      "states": {
+        "loading": "Skeleton list of large cards.",
+        "empty": "No plans available right now.",
+        "error": "Cannot load store. Retry."
+      },
+      "layout": "List of large, immersive cards. Each card uses the `hero_server` image as background with a heavy gradient-to-dark scrim. Overlaid text includes the Tier Name (Basic/Pro/Elite), Hash Power, Daily BTC ROI, and a solid `brandPrimary` 'Start Plan' CTA at the bottom of the card."
+    },
+    {
+      "name": "Wallet & History",
+      "purpose": "Track accumulated earnings and simulate payouts.",
+      "states": {
+        "loading": "Spinner centered on screen.",
+        "empty": "No transactions yet. Empty state icon + descriptive text.",
+        "error": "Failed to fetch ledger."
+      },
+      "layout": "Top sticky header with total USD/BTC balance and a sticky 'Withdraw' CTA underneath. Segmented control (Rewards / Withdrawals) pinned under the header. Dense, fast-scanning list of transactions: amount, date, and transaction ID. Inward transactions use `success` text, outward use `surfaceSecondary` icon."
+    }
+  ],
+  "images": {
+    "hero_bitcoin": {
+      "url": "https://images.unsplash.com/photo-1628151015968-3a4429e9ef04?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2ODh8MHwxfHNlYXJjaHwxfHxiaXRjb2luJTIwbG9nbyUyMHRyYW5zcGFyZW50fGVufDB8fHx8MTc4MTU0NzY2M3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "Golden Bitcoin close up macro photography"
+    },
+    "hero_server": {
+      "url": "https://images.pexels.com/photos/37730212/pexels-photo-37730212.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Dark data center server rack with modern tech lighting"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the Dark-First Utility DARK guidelines. Do not use ANY blue, indigo, or purple. Ensure everything is rooted in obsidian/carbon greys.",
+    "The primary accent is `brandPrimary` (electric amber). Use it specifically to draw attention to high-level actions, active states, and primary CTAs.",
+    "For the 'Contracts' screen, when using `hero_server` as a background image, you MUST apply a vertical gradient scrim over it (transparent at 0% to ≥70% surfaceInverse at 100%) so the plan names and CTAs are legible.",
+    "Display numeric metrics (Hash Rate, BTC amounts, USD balances) using `Rajdhani` (displayFontFamily) to give a technical, command-center look. Body text and labels should use `IBM Plex Sans`.",
+    "Remember to include haptic feedback on CTAs, tab switches, and especially on simulated interactions like starting/stopping a miner.",
+    "Implement an educational disclaimer block somewhere in the Dashboard or Profile noting that this is a *simulated* experience."
+  ],
+  "haptics": {
+    "events": {
+      "tab_press": "light",
+      "button_primary_press": "medium",
+      "start_miner_toggle": "heavy",
+      "pull_to_refresh": "light",
+      "error_toast": "error"
+    }
+  }
+}
