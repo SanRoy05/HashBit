@@ -5,6 +5,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { apiRequest, Transaction, BtcPrice } from "@/src/services/api";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { useT } from "@/src/i18n";
@@ -15,6 +16,7 @@ type Filter = "all" | "rewards" | "purchases";
 export default function Wallet() {
   const { user, refresh } = useAuth();
   const { t } = useT();
+  const router = useRouter();
   const [txs, setTxs] = useState<Transaction[]>([]);
   const [price, setPrice] = useState<BtcPrice | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,7 +68,7 @@ export default function Wallet() {
             <Pressable
               testID="wallet-withdraw-button"
               style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.85 }]}
-              onPress={() => null}
+              onPress={() => router.push("/withdraw")}
             >
               <Ionicons name="arrow-up" size={18} color={colors.onBrandPrimary} />
               <Text style={styles.actionText}>{t("withdraw")}</Text>

@@ -97,6 +97,18 @@ class CountryPref(BaseModel):
 class LangPref(BaseModel):
     language: str
 
+class WithdrawRequest(BaseModel):
+    amount_sats: int = Field(ge=20, le=2500)
+    ln_address: str = Field(min_length=1, max_length=200)
+
+class WithdrawResponse(BaseModel):
+    invoice: str
+    amount_sats: int
+    fee_sats: int
+    net_sats: int
+    expires_in_minutes: int
+    tx_id: str
+
 class OrderRequest(BaseModel):
     contract_id: str
 
@@ -413,6 +425,66 @@ async def btc_price():
         if _btc_price_cache["usd"] == 0:
             _btc_price_cache["usd"] = 67000.0
     return _btc_price_cache
+
+# ---------- Withdrawals (Lightning) ----------
+@api_router.post("/withdraw", response_model=WithdrawResponse)
+async def withdraw(payload: WithdrawRequest, user=Depends(get_current_user)):
+    """Simulated Lightning withdrawal. Locks balance immediately, creates a fake LN invoice."""
+    user = await _accrue_earnings(user)
+    SAT = 0.00000001
+    amount_btc = payload.amount_sats * SAT
+    if user.get("btc_balance", 0.0) < amount_btc:
+        raise HTTPException(400, "Insufficient balance")
+
+    # Fee: random-ish 2–5 sats, deterministic by amount for stability
+    fee_sats = max(2, min(5, 2 + (payload.amount_sats % 4)))
+    net_sats = payload.amount_sats - fee_sats
+    total_deduct_btc = payload.amount_sats * SAT  # User pays fee, receives net
+
+    # Deduct balance
+    new_balance = user["btc_balance"] - total_deduct_btc
+    await db.users.update_one({"id": user["id"]}, {"$set": {"btc_balance": new_balance}})
+
+    # Build a fake-but-plausible LN invoice (bolt11-ish)
+    inv_id = uuid.uuid4().hex
+    invoice = f"lnbc{payload.amount_sats}n1p{inv_id[:48]}{inv_id[48:]}"
+
+    tx_id = str(uuid.uuid4())
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.transactions.insert_one({
+        "id": tx_id,
+        "user_id": user["id"],
+        "type": "withdraw",
+        "amount_btc": -total_deduct_btc,
+        "description": f"Lightning withdraw {payload.amount_sats} sats → {payload.ln_address[:30]}{'…' if len(payload.ln_address) > 30 else ''} (fee {fee_sats} sats)",
+        "created_at": now_iso,
+        "ln_invoice": invoice,
+        "amount_sats": payload.amount_sats,
+        "fee_sats": fee_sats,
+        "status": "completed",
+    })
+
+    return WithdrawResponse(
+        invoice=invoice,
+        amount_sats=payload.amount_sats,
+        fee_sats=fee_sats,
+        net_sats=net_sats,
+        expires_in_minutes=60,
+        tx_id=tx_id,
+    )
+
+@api_router.get("/withdrawals")
+async def list_withdrawals(user=Depends(get_current_user)):
+    cursor = db.transactions.find({"user_id": user["id"], "type": "withdraw"}, {"_id": 0}).sort("created_at", -1).limit(20)
+    items = await cursor.to_list(20)
+    return [{
+        "id": t["id"],
+        "amount_sats": t.get("amount_sats", int(abs(t["amount_btc"]) * 1e8)),
+        "fee_sats": t.get("fee_sats", 0),
+        "status": t.get("status", "completed"),
+        "created_at": t["created_at"],
+        "ln_invoice": t.get("ln_invoice", ""),
+    } for t in items]
 
 # ---------- Payments (Razorpay stub) ----------
 @api_router.get("/payments/status")

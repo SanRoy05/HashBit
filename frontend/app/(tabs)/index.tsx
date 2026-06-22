@@ -14,7 +14,7 @@ import { useAuth } from "@/src/contexts/AuthContext";
 import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
-const fmtBTC = (n: number) => n.toFixed(8);
+const fmtBTC = (n: number) => n.toFixed(16);
 const fmtUSD = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function Dashboard() {
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.brandPrimary,
   },
   heroLabel: { color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 2, fontWeight: "700", marginTop: spacing.sm },
-  heroValue: { color: colors.onSurface, fontSize: 36, fontWeight: "900", letterSpacing: 1, marginTop: spacing.xs },
+  heroValue: { color: colors.onSurface, fontSize: 22, fontWeight: "900", letterSpacing: 0.5, marginTop: spacing.xs, fontVariant: ["tabular-nums"] },
   heroSub: { color: colors.brandPrimary, fontSize: 14, fontWeight: "700", marginTop: spacing.xs },
 
   grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginBottom: spacing.lg },
