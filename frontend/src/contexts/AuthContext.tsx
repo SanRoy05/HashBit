@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiRequest, clearToken, setToken, getToken, UserPublic } from "@/src/services/api";
+import { initLocale, setLocale, Locale } from "@/src/i18n";
 
 type AuthState = {
   user: UserPublic | null;
   loading: boolean;
   bootstrapping: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, name?: string) => Promise<void>;
+  register: (email: string, password: string, name?: string, referralCode?: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   setUser: (u: UserPublic | null) => void;
@@ -23,6 +24,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const u = await apiRequest<UserPublic>("/auth/me");
       setUser(u);
+      // Sync server-side language preference into i18n
+      if (u.language) await setLocale(u.language as Locale);
     } catch {
       setUser(null);
       await clearToken();
@@ -31,6 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      await initLocale();
       const t = await getToken();
       if (t) await refresh();
       setBootstrapping(false);
@@ -41,30 +45,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     try {
       const { access_token } = await apiRequest<{ access_token: string }>("/auth/login", {
-        method: "POST",
-        body: { email, password },
-        auth: false,
+        method: "POST", body: { email, password }, auth: false,
       });
       await setToken(access_token);
       await refresh();
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, [refresh]);
 
-  const register = useCallback(async (email: string, password: string, name?: string) => {
+  const register = useCallback(async (email: string, password: string, name?: string, referralCode?: string) => {
     setLoading(true);
     try {
+      const body: any = { email, password };
+      if (name) body.name = name;
+      if (referralCode) body.referral_code = referralCode;
       const { access_token } = await apiRequest<{ access_token: string }>("/auth/register", {
-        method: "POST",
-        body: { email, password, name },
-        auth: false,
+        method: "POST", body, auth: false,
       });
       await setToken(access_token);
       await refresh();
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, [refresh]);
 
   const logout = useCallback(async () => {

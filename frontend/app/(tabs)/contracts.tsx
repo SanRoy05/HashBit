@@ -7,8 +7,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { apiRequest, Contract } from "@/src/services/api";
+import { apiRequest, Contract, formatCurrency, priceForUser } from "@/src/services/api";
 import { useAuth } from "@/src/contexts/AuthContext";
+import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
 const HERO_IMG = "https://images.pexels.com/photos/37730212/pexels-photo-37730212.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940";
@@ -22,10 +23,12 @@ const tierAccent: Record<string, string> = {
 
 export default function Contracts() {
   const { user, refresh } = useAuth();
+  const { t } = useT();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loading, setLoading] = useState(true);
   const [activatingId, setActivatingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
 
   const fetch = useCallback(async () => {
     try {
@@ -46,10 +49,21 @@ export default function Contracts() {
 
   const activate = async (c: Contract) => {
     setActivatingId(c.id);
+    setPaymentMsg(null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     try {
-      await apiRequest(`/contracts/${c.id}/start`, { method: "POST" });
-      await refresh();
+      if (c.price_usd === 0) {
+        await apiRequest(`/contracts/${c.id}/start`, { method: "POST" });
+        await refresh();
+      } else {
+        // Try creating a Razorpay order — backend will return 503 if not configured
+        try {
+          await apiRequest(`/payments/order`, { method: "POST", body: { contract_id: c.id } });
+          setPaymentMsg(t("payments_disabled_sub"));
+        } catch (e: any) {
+          setPaymentMsg(e.message?.includes("Payments") ? t("payments_disabled_sub") : e.message);
+        }
+      }
     } finally {
       setActivatingId(null);
     }
@@ -58,20 +72,29 @@ export default function Contracts() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>MINING PLANS</Text>
-        <Text style={styles.headerSub}>Choose a rig to start hashing</Text>
+        <Text style={styles.headerTitle}>{t("mining_plans")}</Text>
+        <Text style={styles.headerSub}>{t("choose_rig")}</Text>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brandPrimary} />}
       >
+        {paymentMsg && (
+          <View style={styles.payNotice} testID="payment-notice">
+            <Ionicons name="information-circle" size={18} color={colors.warning} />
+            <Text style={styles.payNoticeText}>{t("payments_disabled")} {paymentMsg}</Text>
+          </View>
+        )}
+
         {loading ? (
           <ActivityIndicator color={colors.brandPrimary} style={{ marginTop: spacing.xxl }} />
         ) : (
           contracts.map((c) => {
             const isActive = user?.active_contract === c.id;
             const accent = tierAccent[c.tier] || colors.brandPrimary;
+            const { amount, currency } = priceForUser(c, user);
+            const priceLabel = formatCurrency(amount, currency);
             return (
               <View key={c.id} style={styles.card} testID={`contract-card-${c.id}`}>
                 <Image source={{ uri: HERO_IMG }} style={styles.cardBg} contentFit="cover" />
@@ -96,16 +119,16 @@ export default function Contracts() {
                   <Text style={styles.cardDesc}>{c.description}</Text>
 
                   <View style={styles.specRow}>
-                    <Spec label="HASH POWER" value={`${c.hash_rate_ghs.toLocaleString()} GH/s`} />
-                    <Spec label="DURATION" value={`${c.duration_days} days`} />
-                    <Spec label="DAILY ROI" value={`${c.daily_btc_roi} BTC`} />
+                    <Spec label={t("hash_power")} value={`${c.hash_rate_ghs.toLocaleString()} GH/s`} />
+                    <Spec label={t("duration")} value={`${c.duration_days} ${t("days")}`} />
+                    <Spec label={t("daily_roi")} value={`${c.daily_btc_roi} BTC`} />
                   </View>
 
                   <View style={styles.cardFooter}>
                     <View>
-                      <Text style={styles.priceLabel}>PRICE</Text>
+                      <Text style={styles.priceLabel}>{t("price")}</Text>
                       <Text style={styles.priceValue}>
-                        {c.price_usd === 0 ? "FREE" : `$${c.price_usd}`}
+                        {amount === 0 ? t("free") : priceLabel}
                       </Text>
                     </View>
                     <Pressable
@@ -122,7 +145,7 @@ export default function Contracts() {
                         <ActivityIndicator color={colors.onBrandPrimary} />
                       ) : (
                         <Text style={[styles.startText, { color: isActive ? colors.onSurfaceSecondary : colors.onBrandPrimary }]}>
-                          {isActive ? "ACTIVE" : "START PLAN"}
+                          {isActive ? t("active") : amount === 0 ? t("start_plan") : t("buy_plan")}
                         </Text>
                       )}
                     </Pressable>
@@ -133,9 +156,7 @@ export default function Contracts() {
           })
         )}
 
-        <Text style={styles.disclaimer}>
-          ⚠️ All contracts are simulated. Prices and earnings are educational and do not represent real transactions.
-        </Text>
+        <Text style={styles.disclaimer}>{t("disclaimer")}</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -180,4 +201,6 @@ const styles = StyleSheet.create({
   startText: { fontWeight: "900", letterSpacing: 1.5 },
 
   disclaimer: { color: colors.onSurfaceTertiary, fontSize: 11, textAlign: "center", marginTop: spacing.lg, lineHeight: 16 },
+  payNotice: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.warning, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.md },
+  payNoticeText: { color: colors.onSurface, flex: 1, fontSize: 12, lineHeight: 18 },
 });

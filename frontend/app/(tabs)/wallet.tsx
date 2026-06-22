@@ -7,12 +7,14 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { apiRequest, Transaction, BtcPrice } from "@/src/services/api";
 import { useAuth } from "@/src/contexts/AuthContext";
+import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
 type Filter = "all" | "rewards" | "purchases";
 
 export default function Wallet() {
   const { user, refresh } = useAuth();
+  const { t } = useT();
   const [txs, setTxs] = useState<Transaction[]>([]);
   const [price, setPrice] = useState<BtcPrice | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,7 +58,7 @@ export default function Wallet() {
       >
         {/* Balance hero */}
         <LinearGradient colors={["#1a1206", "#0B0E14"]} style={styles.balanceCard}>
-          <Text style={styles.label}>TOTAL BALANCE</Text>
+          <Text style={styles.label}>{t("total_balance")}</Text>
           <Text style={styles.btcValue} testID="wallet-btc-balance">{btc.toFixed(8)} BTC</Text>
           <Text style={styles.usdValue}>≈ ${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
 
@@ -67,14 +69,14 @@ export default function Wallet() {
               onPress={() => null}
             >
               <Ionicons name="arrow-up" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.actionText}>WITHDRAW</Text>
+              <Text style={styles.actionText}>{t("withdraw")}</Text>
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.actionBtnGhost, pressed && { opacity: 0.85 }]}
               onPress={() => null}
             >
               <Ionicons name="copy-outline" size={18} color={colors.brandPrimary} />
-              <Text style={styles.actionTextGhost}>ADDRESS</Text>
+              <Text style={styles.actionTextGhost}>{t("address")}</Text>
             </Pressable>
           </View>
         </LinearGradient>
@@ -90,7 +92,7 @@ export default function Wallet() {
                 style={[styles.chip, filter === f && styles.chipActive]}
               >
                 <Text style={[styles.chipText, filter === f && styles.chipTextActive]}>
-                  {f.toUpperCase()}
+                  {f === "all" ? t("filter_all") : f === "rewards" ? t("filter_rewards") : t("filter_purchases")}
                 </Text>
               </Pressable>
             ))}
@@ -104,8 +106,8 @@ export default function Wallet() {
           ) : filtered.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="receipt-outline" size={48} color={colors.onSurfaceTertiary} />
-              <Text style={styles.emptyTitle}>No transactions yet</Text>
-              <Text style={styles.emptySub}>Activate a mining plan to start earning rewards.</Text>
+              <Text style={styles.emptyTitle}>{t("no_transactions")}</Text>
+              <Text style={styles.emptySub}>{t("no_transactions_sub")}</Text>
             </View>
           ) : (
             filtered.map((tx) => (
@@ -129,9 +131,7 @@ export default function Wallet() {
           )}
         </View>
 
-        <Text style={styles.disclaimer}>
-          ⚠️ Simulated balances. Withdrawals are disabled in this educational demo.
-        </Text>
+        <Text style={styles.disclaimer}>{t("withdrawals_disabled")}</Text>
       </ScrollView>
     </SafeAreaView>
   );

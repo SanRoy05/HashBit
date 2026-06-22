@@ -7,11 +7,13 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/contexts/AuthContext";
+import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
 export default function LoginScreen() {
   const router = useRouter();
   const { login, loading } = useAuth();
+  const { t } = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +24,7 @@ export default function LoginScreen() {
       await login(email.trim(), password);
       router.replace("/(tabs)");
     } catch (e: any) {
-      setError(e.message || "Login failed");
+      setError(e.message || t("err_login_failed"));
     }
   };
 
@@ -40,14 +42,14 @@ export default function LoginScreen() {
             <View style={styles.logoBadge}>
               <Ionicons name="flash" size={28} color={colors.onBrandPrimary} />
             </View>
-            <Text style={styles.brand} testID="brand-text">CLOUDHASH</Text>
+            <Text style={styles.brand} testID="brand-text">{t("brand")}</Text>
           </View>
-          <Text style={styles.tagline}>Simulated Bitcoin Cloud Mining</Text>
+          <Text style={styles.tagline}>{t("tagline")}</Text>
         </LinearGradient>
 
         <View style={styles.form}>
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in to monitor your rigs</Text>
+          <Text style={styles.title}>{t("welcome_back")}</Text>
+          <Text style={styles.subtitle}>{t("sign_in_subtitle")}</Text>
 
           {error && (
             <View style={styles.errorBox} testID="login-error">
@@ -56,7 +58,7 @@ export default function LoginScreen() {
             </View>
           )}
 
-          <Text style={styles.label}>EMAIL</Text>
+          <Text style={styles.label}>{t("email")}</Text>
           <TextInput
             testID="login-email-input"
             value={email}
@@ -68,7 +70,7 @@ export default function LoginScreen() {
             style={styles.input}
           />
 
-          <Text style={styles.label}>PASSWORD</Text>
+          <Text style={styles.label}>{t("password")}</Text>
           <TextInput
             testID="login-password-input"
             value={password}
@@ -85,21 +87,19 @@ export default function LoginScreen() {
             disabled={loading}
             style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
           >
-            <Text style={styles.primaryBtnText}>{loading ? "SIGNING IN..." : "SIGN IN"}</Text>
+            <Text style={styles.primaryBtnText}>{loading ? t("signing_in") : t("sign_in")}</Text>
           </Pressable>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchText}>New to CloudHash? </Text>
+            <Text style={styles.switchText}>{t("new_to_cloudhash")}</Text>
             <Link href="/(auth)/register" asChild>
               <Pressable testID="goto-register-button">
-                <Text style={styles.switchLink}>Create account</Text>
+                <Text style={styles.switchLink}>{t("create_account")}</Text>
               </Pressable>
             </Link>
           </View>
 
-          <Text style={styles.disclaimer}>
-            ⚠️ Educational simulation only. No real Bitcoin is mined or transferred.
-          </Text>
+          <Text style={styles.disclaimer}>{t("disclaimer")}</Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

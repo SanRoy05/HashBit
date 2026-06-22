@@ -27,9 +27,7 @@ export async function apiRequest<T = any>(path: string, opts: ReqOptions = {}): 
     if (t) headers["Authorization"] = `Bearer ${t}`;
   }
   const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
+    method, headers, body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
@@ -46,10 +44,17 @@ export type UserPublic = {
   name?: string;
   btc_balance: number;
   hash_rate_ghs: number;
+  permanent_bonus_ghs: number;
   active_contract?: string | null;
   contract_expires_at?: string | null;
   total_earned: number;
   referral_code: string;
+  referred_by?: string | null;
+  referrals_count: number;
+  referral_earnings_btc: number;
+  country: string;
+  currency: string;
+  language: string;
   created_at: string;
 };
 
@@ -60,6 +65,7 @@ export type Contract = {
   hash_rate_ghs: number;
   duration_days: number;
   price_usd: number;
+  price_inr: number;
   daily_btc_roi: number;
   description: string;
 };
@@ -73,3 +79,27 @@ export type Transaction = {
 };
 
 export type BtcPrice = { usd: number; change_24h: number; fetched_at: number };
+
+export type LeaderboardEntry = {
+  rank: number;
+  name: string;
+  country: string;
+  total_earned: number;
+  hash_rate_ghs: number;
+};
+
+export type PaymentStatus = { enabled: boolean; provider: string; key_id?: string | null };
+
+export function priceForUser(c: Contract, user?: UserPublic | null) {
+  const currency = user?.currency || "USD";
+  const amount = currency === "INR" ? c.price_inr : c.price_usd;
+  return { amount, currency };
+}
+
+export function formatCurrency(amount: number, currency: string): string {
+  if (amount === 0) return "FREE";
+  if (currency === "INR") {
+    return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  }
+  return `$${amount.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}

@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { apiRequest, BtcPrice, UserPublic, Transaction } from "@/src/services/api";
 import { useAuth } from "@/src/contexts/AuthContext";
+import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
 const fmtBTC = (n: number) => n.toFixed(8);
@@ -18,6 +19,7 @@ const fmtUSD = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDig
 
 export default function Dashboard() {
   const { user, refresh } = useAuth();
+  const { t } = useT();
   const [price, setPrice] = useState<BtcPrice | null>(null);
   const [recent, setRecent] = useState<Transaction[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -118,7 +120,7 @@ export default function Dashboard() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>HELLO, {user?.name?.toUpperCase() ?? "MINER"}</Text>
+            <Text style={styles.greeting}>{t("hello", { name: (user?.name ?? "MINER").toUpperCase() })}</Text>
             <View style={styles.priceRow}>
               <Text style={styles.priceLabel}>BTC</Text>
               <Text style={styles.priceValue} testID="btc-price">
@@ -144,7 +146,7 @@ export default function Dashboard() {
               <Ionicons name="logo-bitcoin" size={48} color={colors.brandPrimary} />
             </Animated.View>
           </View>
-          <Text style={styles.heroLabel}>YOUR BTC BALANCE</Text>
+          <Text style={styles.heroLabel}>{t("btc_balance")}</Text>
           <Text style={styles.heroValue} testID="btc-balance">{fmtBTC(liveBalance)}</Text>
           <Text style={styles.heroSub}>≈ {fmtUSD(usdValue)}</Text>
         </LinearGradient>
@@ -153,14 +155,14 @@ export default function Dashboard() {
         <View style={styles.grid}>
           <StatCard
             icon="speedometer"
-            label="HASH RATE"
-            value={isActive ? `${user?.hash_rate_ghs.toLocaleString()} GH/s` : "OFFLINE"}
+            label={t("hash_rate")}
+            value={isActive ? `${user?.hash_rate_ghs.toLocaleString()} GH/s` : t("offline")}
             accent={isActive ? colors.success : colors.onSurfaceTertiary}
             testID="hash-rate-card"
           />
           <StatCard
             icon="trending-up"
-            label="24H EARNINGS"
+            label={t("earnings_24h")}
             value={isActive ? `${fmtBTC(dailyRate.current)}` : "—"}
             sub={isActive ? `≈ ${fmtUSD(dailyUsd)}` : ""}
             accent={colors.brandPrimary}
@@ -168,15 +170,15 @@ export default function Dashboard() {
           />
           <StatCard
             icon="layers"
-            label="TOTAL EARNED"
+            label={t("total_earned")}
             value={fmtBTC(user?.total_earned ?? 0)}
             accent={colors.onSurface}
             testID="total-earned-card"
           />
           <StatCard
             icon="time"
-            label="STATUS"
-            value={isActive ? "ACTIVE" : "INACTIVE"}
+            label={t("status")}
+            value={isActive ? t("active") : t("inactive")}
             accent={isActive ? colors.success : colors.warning}
             testID="status-card"
           />
@@ -195,7 +197,7 @@ export default function Dashboard() {
             ) : (
               <>
                 <Ionicons name="download" size={20} color={colors.onBrandPrimary} />
-                <Text style={styles.claimText}>CLAIM REWARDS</Text>
+                <Text style={styles.claimText}>{t("claim_rewards")}</Text>
               </>
             )}
           </Pressable>
@@ -204,16 +206,16 @@ export default function Dashboard() {
         {!isActive && (
           <View style={styles.emptyCard} testID="empty-rig">
             <Ionicons name="hardware-chip-outline" size={40} color={colors.brandPrimary} />
-            <Text style={styles.emptyTitle}>No active rig</Text>
-            <Text style={styles.emptySub}>Activate a plan from the PLANS tab to start mining.</Text>
+            <Text style={styles.emptyTitle}>{t("no_active_rig")}</Text>
+            <Text style={styles.emptySub}>{t("activate_from_plans")}</Text>
           </View>
         )}
 
         {/* Recent activity */}
-        <Text style={styles.sectionTitle}>RECENT ACTIVITY</Text>
+        <Text style={styles.sectionTitle}>{t("recent_activity")}</Text>
         <View style={styles.activityCard}>
           {recent.length === 0 ? (
-            <Text style={styles.emptyText}>No activity yet.</Text>
+            <Text style={styles.emptyText}>{t("no_activity")}</Text>
           ) : (
             recent.map((tx) => (
               <View key={tx.id} style={styles.txRow} testID={`tx-row-${tx.id}`}>
@@ -236,9 +238,7 @@ export default function Dashboard() {
           )}
         </View>
 
-        <Text style={styles.disclaimer}>
-          ⚠️ CloudHash is an educational simulation. No real cryptocurrency is mined, stored, or transferred.
-        </Text>
+        <Text style={styles.disclaimer}>{t("disclaimer")}</Text>
       </ScrollView>
     </SafeAreaView>
   );

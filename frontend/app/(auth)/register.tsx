@@ -7,27 +7,30 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/contexts/AuthContext";
+import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { register, loading } = useAuth();
+  const { t } = useT();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [referralCode, setReferralCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     setError(null);
     if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+      setError(t("err_password_short"));
       return;
     }
     try {
-      await register(email.trim(), password, name.trim() || undefined);
+      await register(email.trim(), password, name.trim() || undefined, referralCode.trim() || undefined);
       router.replace("/(tabs)");
     } catch (e: any) {
-      setError(e.message || "Registration failed");
+      setError(e.message || t("err_register_failed"));
     }
   };
 
@@ -58,7 +61,7 @@ export default function RegisterScreen() {
             </View>
           )}
 
-          <Text style={styles.label}>NAME (OPTIONAL)</Text>
+          <Text style={styles.label}>{t("name_optional")}</Text>
           <TextInput
             testID="register-name-input"
             value={name} onChangeText={setName}
@@ -66,7 +69,7 @@ export default function RegisterScreen() {
             style={styles.input}
           />
 
-          <Text style={styles.label}>EMAIL</Text>
+          <Text style={styles.label}>{t("email")}</Text>
           <TextInput
             testID="register-email-input"
             value={email} onChangeText={setEmail}
@@ -74,12 +77,20 @@ export default function RegisterScreen() {
             keyboardType="email-address" autoCapitalize="none" style={styles.input}
           />
 
-          <Text style={styles.label}>PASSWORD</Text>
+          <Text style={styles.label}>{t("password")}</Text>
           <TextInput
             testID="register-password-input"
             value={password} onChangeText={setPassword}
-            placeholder="At least 6 characters" placeholderTextColor={colors.onSurfaceTertiary}
+            placeholder="••••••••" placeholderTextColor={colors.onSurfaceTertiary}
             secureTextEntry style={styles.input}
+          />
+
+          <Text style={styles.label}>{t("referral_code_optional")}</Text>
+          <TextInput
+            testID="register-referral-input"
+            value={referralCode} onChangeText={(v) => setReferralCode(v.toUpperCase())}
+            placeholder="ABCD1234" placeholderTextColor={colors.onSurfaceTertiary}
+            autoCapitalize="characters" style={styles.input} maxLength={12}
           />
 
           <Pressable
@@ -87,21 +98,19 @@ export default function RegisterScreen() {
             onPress={submit} disabled={loading}
             style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
           >
-            <Text style={styles.primaryBtnText}>{loading ? "CREATING..." : "CREATE ACCOUNT"}</Text>
+            <Text style={styles.primaryBtnText}>{loading ? t("creating") : t("create_account_btn")}</Text>
           </Pressable>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchText}>Already have an account? </Text>
+            <Text style={styles.switchText}>{t("already_have_account")}</Text>
             <Link href="/(auth)/login" asChild>
               <Pressable testID="goto-login-button">
-                <Text style={styles.switchLink}>Sign in</Text>
+                <Text style={styles.switchLink}>{t("sign_in")}</Text>
               </Pressable>
             </Link>
           </View>
 
-          <Text style={styles.disclaimer}>
-            ⚠️ Educational simulation only. No real Bitcoin is mined or transferred.
-          </Text>
+          <Text style={styles.disclaimer}>{t("disclaimer")}</Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -1,32 +1,41 @@
-# CloudHash Simulator — PRD
+# CloudHash Simulator — PRD (v1.1)
 
 ## Overview
-CloudHash is an educational React Native Expo mobile app that **simulates** a Bitcoin cloud-mining dashboard. No real Bitcoin is mined, stored, or transferred. The app is built for users who want to learn how cloud-mining UIs work (think NiceHash / ECOS) without financial risk.
+Educational React Native Expo mobile app that **simulates** Bitcoin cloud mining. No real BTC is mined or transferred. Includes worldwide audience features.
 
-## Why a simulation?
-- Real BTC mining requires specialized ASIC hardware and cannot be done on a phone.
-- Most app-store "cloud mining" apps are either scams or simulations. We chose **simulation** + clear disclaimers for App Store/Play Store compliance.
+## v1.1 Updates (this iteration)
+- **i18n**: English, Hindi, Spanish, Arabic, Chinese (5 languages). Switcher in Profile.
+- **Referral program**:
+  - Referrer earns **0.0000001 BTC** per signup using their code
+  - Referrer earns **+20 GH/s permanent boost** every time a referee buys a paid plan
+  - Permanent bonus scales daily ROI proportionally to active contract base hash rate
+- **Leaderboards**:
+  - Top Earners (by total_earned) and Top Hashers (by effective hash rate)
+  - Tabs in a new RANK bottom tab
+  - Country flags + medals for top 3
+- **Country & Currency**:
+  - Backend auto-detects from IP via ipapi.co on registration
+  - Manual override via Profile → Country (18 countries seeded)
+  - India = INR pricing; all others = USD
+- **Payments (Razorpay stub)**:
+  - `/api/payments/status`, `/api/payments/order`, `/api/payments/verify`
+  - Returns 503 with clear message until owner adds `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in backend `.env`
+  - Signature verification (HMAC SHA256) ready to go
+  - Paid plans (Pro / Elite / Titan) show "Buy Plan" → toast about payments not yet active
+- **Contract pricing**: Each contract has both `price_usd` and `price_inr`. UI auto-selects based on user's currency.
 
 ## Tech Stack
-- **Backend**: FastAPI + MongoDB (Motor), JWT auth (bcrypt + jose).
-- **Frontend**: Expo Router (file-based routing), React Native, reanimated, expo-image, expo-linear-gradient, expo-haptics.
-- **External**: CoinGecko public API for live BTC/USD price (cached 60s).
-- **Storage**: expo-secure-store for JWT.
+Backend: FastAPI + MongoDB (Motor), JWT (bcrypt + jose), Razorpay (stub mode), httpx for ipapi & CoinGecko.
+Frontend: Expo Router, react-native-reanimated, expo-image, expo-linear-gradient, expo-clipboard, expo-haptics, custom lightweight i18n hook.
 
-## Core Features (v1 MVP)
-1. **Auth**: Email/password register & login (JWT, bcrypt hash). Token stored in SecureStore.
-2. **Dashboard (RIG)**: Live animated mining ring, live-incrementing BTC balance, hash rate, 24h earnings, total earned, status, recent activity, claim button. BTC/USD live price ticker.
-3. **Plans (CONTRACTS)**: 4 tiers (Starter free, Pro $49, Elite $199, Titan $799). Hero card with server-room background + scrim. Activate plan.
-4. **Wallet**: Total BTC/USD balance, withdraw stub, transaction history with filter chips (All/Rewards/Purchases).
-5. **Profile**: Avatar, referral code, account menu, disclaimer, logout.
-
-## Business model (revenue idea baked in)
-- Free Starter tier serves as the funnel; Pro/Elite/Titan tiers are paid plans. In a real app these would be backed by Stripe and a real ASIC provider partner.
+## Tabs (5)
+RIG · PLANS · WALLET · RANK · ACCOUNT
 
 ## Disclaimer
-Every screen with money displays a clear "Educational simulation only. No real Bitcoin is mined or transferred." line.
+Every screen displays the "Educational simulation only" message.
 
-## Known limitations / next steps
-- Withdrawals are non-functional (button is wired but no-op).
-- Contract purchase is free in the simulation; would need Stripe to be real.
-- BTC/USD price is best-effort from CoinGecko; falls back to $67k cache on outage.
+## Known limitations
+- Razorpay live payments require user to add API keys (informed via UI banner).
+- Withdrawals stubbed (button no-op).
+- ipapi.co rate-limited; falls back to "US" if blocked.
+- RTL layout for Arabic is not force-applied (text is rendered but layout stays LTR).
