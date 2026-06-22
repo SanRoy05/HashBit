@@ -1,1 +1,3 @@
-# Here are your Instructions
+# HashBit
+
+A project repository for HashBit.
