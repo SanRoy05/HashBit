@@ -185,9 +185,9 @@ export default function Dashboard() {
         <View style={styles.countdownCard} testID="countdown-card">
           <View style={styles.countdownLeft}>
             <Ionicons name="time-outline" size={18} color={colors.brandPrimary} />
-            <Text style={styles.countdownLabel}>NEXT DAILY RESET (3:00 UTC)</Text>
+            <Text style={styles.countdownLabel} numberOfLines={1}>NEXT RESET</Text>
           </View>
-          <Text style={styles.countdownValue}>
+          <Text style={styles.countdownValue} numberOfLines={1}>
             {String(countdown.h).padStart(2, "0")}:{String(countdown.m).padStart(2, "0")}:{String(countdown.s).padStart(2, "0")}
           </Text>
         </View>
@@ -360,10 +360,10 @@ const styles = StyleSheet.create({
   heroSubRow: { flexDirection: "row", gap: spacing.lg, marginTop: spacing.sm },
   heroSub: { color: colors.brandPrimary, fontSize: 13, fontWeight: "700" },
 
-  countdownCard: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border },
-  countdownLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  countdownLabel: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
-  countdownValue: { color: colors.brandPrimary, fontWeight: "900", fontSize: 18, fontVariant: ["tabular-nums"], letterSpacing: 1 },
+  countdownCard: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: spacing.sm },
+  countdownLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flex: 1, flexShrink: 1, minWidth: 0 },
+  countdownLabel: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, flexShrink: 1 },
+  countdownValue: { color: colors.brandPrimary, fontWeight: "900", fontSize: 18, fontVariant: ["tabular-nums"], letterSpacing: 1, flexShrink: 0 },
 
   sectionTitle: { color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 2, fontWeight: "800", marginTop: spacing.sm },
   breakdownCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: spacing.sm },

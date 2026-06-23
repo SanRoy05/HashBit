@@ -53,12 +53,12 @@ export default function Wallet() {
 
           <View style={styles.actionRow}>
             <Pressable testID="wallet-withdraw-button" style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.85 }]} onPress={() => router.push("/withdraw")}>
-              <Ionicons name="arrow-up" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.actionText}>{t("withdraw")}</Text>
+              <Ionicons name="arrow-up" size={16} color={colors.onBrandPrimary} />
+              <Text style={styles.actionText} numberOfLines={1}>{t("withdraw")}</Text>
             </Pressable>
             <Pressable style={({ pressed }) => [styles.actionBtnGhost, pressed && { opacity: 0.85 }]} onPress={() => null}>
-              <Ionicons name="copy-outline" size={18} color={colors.brandPrimary} />
-              <Text style={styles.actionTextGhost}>{t("address")}</Text>
+              <Ionicons name="copy-outline" size={16} color={colors.brandPrimary} />
+              <Text style={styles.actionTextGhost} numberOfLines={1}>{t("address")}</Text>
             </Pressable>
           </View>
         </LinearGradient>
@@ -115,11 +115,11 @@ const styles = StyleSheet.create({
   label: { color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 2, fontWeight: "700" },
   btcValue: { color: colors.onSurface, fontSize: 16, fontWeight: "900", marginTop: spacing.sm, fontVariant: ["tabular-nums"] },
   usdValue: { color: colors.brandPrimary, fontSize: 16, fontWeight: "700", marginTop: spacing.xs },
-  actionRow: { flexDirection: "row", gap: spacing.md, marginTop: spacing.xl, width: "100%" },
-  actionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, backgroundColor: colors.brandPrimary, padding: spacing.md, borderRadius: radius.md },
-  actionText: { color: colors.onBrandPrimary, fontWeight: "900", letterSpacing: 1.5 },
-  actionBtnGhost: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, backgroundColor: "transparent", padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brandPrimary },
-  actionTextGhost: { color: colors.brandPrimary, fontWeight: "900", letterSpacing: 1.5 },
+  actionRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xl, width: "100%" },
+  actionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, backgroundColor: colors.brandPrimary, paddingVertical: spacing.md, paddingHorizontal: spacing.sm, borderRadius: radius.md, minWidth: 0 },
+  actionText: { color: colors.onBrandPrimary, fontWeight: "900", letterSpacing: 1, fontSize: 12, flexShrink: 1 },
+  actionBtnGhost: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, backgroundColor: "transparent", paddingVertical: spacing.md, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brandPrimary, minWidth: 0 },
+  actionTextGhost: { color: colors.brandPrimary, fontWeight: "900", letterSpacing: 1, fontSize: 12, flexShrink: 1 },
   filterWrap: { backgroundColor: colors.surface, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.divider },
   chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   chip: { height: 36, paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", flexShrink: 0 },
