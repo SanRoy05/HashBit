@@ -65,8 +65,17 @@ export type LeaderboardEntry = {
 
 // -------- Constants --------
 export const LOGIN_REWARDS = [1.2, 2.3, 3.4, 4.5, 5.6, 6.7, 8.0]; // Day 1..7
+export const MAX_AD_SLOTS = 30;
+// Reward tiers: 1-10 → 0.2, 11-20 → 0.25, 21-30 → 0.35  (total max = 8.0 GH/s)
+export function getAdRewardForSlot(slotNumber: number): number {
+  if (slotNumber >= 1 && slotNumber <= 10) return 0.2;
+  if (slotNumber >= 11 && slotNumber <= 20) return 0.25;
+  if (slotNumber >= 21 && slotNumber <= 30) return 0.35;
+  return 0;
+}
+// Back-compat alias for old callers
 export const MAX_AD_GHS = 8;
-export const AD_PER_CLAIM_GHS = 1.0;
+export const AD_PER_CLAIM_GHS = 0.2; // legacy display fallback
 
 export const CONTRACTS_CATALOG = [
   { id: "starter", name: "Starter Rig", tier: "Basic", hash_rate_ghs: 50.0, duration_days: 30, price_usd: 0.0, price_inr: 0.0, description: "Free trial rig. 50 GH/s for 30 days." },
@@ -310,29 +319,33 @@ export async function claimDailyLogin(uid: string): Promise<number> {
 }
 
 // -------- Ad reward claim --------
-export async function claimAdReward(uid: string): Promise<number> {
+export async function claimAdReward(uid: string): Promise<{ slot: number; reward: number; total_ghs: number }> {
   await ensureDailyReset(uid);
-  let newAdGhs = 0;
+  let result = { slot: 0, reward: 0, total_ghs: 0 };
   await runTransaction(db, async (tx) => {
     const ref = doc(db, "users", uid);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error("User not found");
     const u = snap.data() as User;
-    if ((u.ad_count_today || 0) >= MAX_AD_GHS) throw new Error("Daily ad limit reached (8/8)");
-    newAdGhs = Math.min(MAX_AD_GHS, (u.ad_reward_ghs || 0) + AD_PER_CLAIM_GHS);
+    const current = u.ad_count_today || 0;
+    if (current >= MAX_AD_SLOTS) throw new Error(`Daily ad limit reached (${MAX_AD_SLOTS}/${MAX_AD_SLOTS})`);
+    const nextSlot = current + 1;
+    const reward = getAdRewardForSlot(nextSlot);
+    const newTotal = (u.ad_reward_ghs || 0) + reward;
     tx.update(ref, {
-      ad_reward_ghs: newAdGhs,
-      ad_count_today: (u.ad_count_today || 0) + 1,
+      ad_reward_ghs: newTotal,
+      ad_count_today: nextSlot,
     });
+    result = { slot: nextSlot, reward, total_ghs: newTotal };
   });
   await addDoc(collection(db, "transactions"), {
     user_id: uid,
     type: "ad_reward",
     amount_btc: 0,
-    description: `Ad reward: +${AD_PER_CLAIM_GHS} GH/s`,
+    description: `Ad #${result.slot} reward: +${result.reward} GH/s`,
     created_at: Date.now(),
   });
-  return newAdGhs;
+  return result;
 }
 
 // -------- Contracts --------
