@@ -166,7 +166,7 @@ export default function Profile() {
           <Text style={styles.logoutText}>{t("logout")}</Text>
         </Pressable>
 
-        <Text style={styles.version}>CloudHash · v1.1.0</Text>
+        <Text style={styles.version}>HashBit · v1.2.0</Text>
       </ScrollView>
 
       {/* Language Modal */}

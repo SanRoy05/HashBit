@@ -1,5 +1,5 @@
 const hi: Record<string, string> = {
-  brand: "क्लाउडहैश",
+  brand: "हैशबिट",
   tagline: "सिम्युलेटेड बिटकॉइन क्लाउड माइनिंग",
   disclaimer: "⚠️ केवल शैक्षिक सिमुलेशन। कोई वास्तविक बिटकॉइन माइन या ट्रांसफर नहीं होता।",
 
@@ -16,7 +16,7 @@ const hi: Record<string, string> = {
   creating: "बनाया जा रहा है...",
   start_mining_60s: "60 सेकंड में माइनिंग शुरू करें",
   starter_perk: "अपनी मुफ्त स्टार्टर रिग (50 GH/s) पाएं",
-  new_to_cloudhash: "क्लाउडहैश पर नए हैं? ",
+  new_to_cloudhash: "हैशबिट पर नए हैं? ",
   already_have_account: "पहले से अकाउंट है? ",
 
   tab_rig: "रिग",

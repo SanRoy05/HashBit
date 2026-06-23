@@ -1,5 +1,5 @@
 const ar: Record<string, string> = {
-  brand: "كلاودهاش",
+  brand: "هاشبت",
   tagline: "تعدين بيتكوين سحابي محاكى",
   disclaimer: "⚠️ محاكاة تعليمية فقط. لا يتم تعدين أو تحويل أي بيتكوين حقيقي.",
 
@@ -16,7 +16,7 @@ const ar: Record<string, string> = {
   creating: "جارٍ الإنشاء...",
   start_mining_60s: "ابدأ التعدين في 60 ثانية",
   starter_perk: "احصل على معدات Starter المجانية (50 GH/s)",
-  new_to_cloudhash: "جديد على كلاودهاش؟ ",
+  new_to_cloudhash: "جديد على هاشبت؟ ",
   already_have_account: "لديك حساب بالفعل؟ ",
 
   tab_rig: "المعدّة",

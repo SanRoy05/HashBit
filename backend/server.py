@@ -28,7 +28,7 @@ client = AsyncIOMotorClient(MONGO_URL)
 db = client[DB_NAME]
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-app = FastAPI(title="CloudHash Simulator API")
+app = FastAPI(title="HashBit Simulator API")
 api_router = APIRouter(prefix="/api")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -215,7 +215,7 @@ def currency_for_country(code: str) -> str:
 # ---------- Routes ----------
 @api_router.get("/")
 async def root():
-    return {"message": "CloudHash Simulator API", "disclaimer": "Educational simulation. No real Bitcoin is mined."}
+    return {"message": "HashBit Simulator API", "disclaimer": "Educational simulation. No real Bitcoin is mined."}
 
 @api_router.post("/auth/register", response_model=TokenResponse, status_code=201)
 async def register(payload: UserCreate, request: Request):
@@ -511,7 +511,7 @@ async def create_payment_order(payload: OrderRequest, user=Depends(get_current_u
         "currency": currency,
         "key_id": RAZORPAY_KEY_ID,
         "contract_id": contract.id,
-        "name": "CloudHash Simulator",
+        "name": "HashBit Simulator",
         "description": f"{contract.name} ({contract.tier})",
     }
 

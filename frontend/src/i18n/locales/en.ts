@@ -1,5 +1,5 @@
 const en: Record<string, string> = {
-  brand: "CLOUDHASH",
+  brand: "HASHBIT",
   tagline: "Simulated Bitcoin Cloud Mining",
   disclaimer: "⚠️ Educational simulation only. No real Bitcoin is mined or transferred.",
 
@@ -17,7 +17,7 @@ const en: Record<string, string> = {
   creating: "CREATING...",
   start_mining_60s: "Start mining in 60 seconds",
   starter_perk: "Claim your free Starter Rig (50 GH/s)",
-  new_to_cloudhash: "New to CloudHash? ",
+  new_to_cloudhash: "New to HashBit? ",
   already_have_account: "Already have an account? ",
 
   // Tabs

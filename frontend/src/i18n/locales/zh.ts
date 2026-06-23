@@ -1,5 +1,5 @@
 const zh: Record<string, string> = {
-  brand: "云算力",
+  brand: "哈希比特",
   tagline: "模拟比特币云挖矿",
   disclaimer: "⚠️ 仅教育模拟。不挖出或转移真实比特币。",
 
