@@ -4,7 +4,7 @@ import { useAuth } from "@/src/contexts/AuthContext";
 import { colors } from "@/src/theme/tokens";
 
 export default function Index() {
-  const { user, bootstrapping } = useAuth();
+  const { uid, bootstrapping } = useAuth();
 
   if (bootstrapping) {
     return (
@@ -14,7 +14,7 @@ export default function Index() {
     );
   }
 
-  return user ? <Redirect href="/(tabs)" /> : <Redirect href="/(auth)/login" />;
+  return uid ? <Redirect href="/(tabs)" /> : <Redirect href="/(auth)/login" />;
 }
 
 const styles = StyleSheet.create({

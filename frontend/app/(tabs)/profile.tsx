@@ -1,5 +1,5 @@
-import { useState, useCallback, useEffect } from "react";
-import { View, Text, StyleSheet, Pressable, ScrollView, Modal, TextInput } from "react-native";
+import { useState } from "react";
+import { View, Text, StyleSheet, Pressable, ScrollView, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -7,7 +7,7 @@ import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { useT, LOCALES, setLocale, Locale } from "@/src/i18n";
-import { apiRequest, UserPublic } from "@/src/services/api";
+import { updateLanguagePref, updateCountryPref } from "@/src/services/firestore";
 import { colors, spacing, radius } from "@/src/theme/tokens";
 
 const COUNTRIES = [
@@ -32,7 +32,7 @@ const COUNTRIES = [
 ];
 
 export default function Profile() {
-  const { user, logout, refresh, setUser } = useAuth();
+  const { user, uid, logout } = useAuth();
   const { t } = useT();
   const router = useRouter();
 
@@ -57,19 +57,13 @@ export default function Profile() {
   const changeLang = async (code: Locale) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await setLocale(code);
-    try {
-      const u = await apiRequest<UserPublic>("/auth/language", { method: "PUT", body: { language: code } });
-      setUser(u);
-    } catch {}
+    if (uid) await updateLanguagePref(uid, code).catch(() => {});
     setLangModal(false);
   };
 
   const changeCountry = async (code: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    try {
-      const u = await apiRequest<UserPublic>("/auth/country", { method: "PUT", body: { country: code } });
-      setUser(u);
-    } catch {}
+    if (uid) await updateCountryPref(uid, code).catch(() => {});
     setCountryModal(false);
   };
 

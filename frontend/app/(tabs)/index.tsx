@@ -1,131 +1,158 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import {
-  View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator,
-} from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import Animated, {
-  useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, Easing,
-} from "react-native-reanimated";
-import { apiRequest, BtcPrice, UserPublic, Transaction } from "@/src/services/api";
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, Easing } from "react-native-reanimated";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
+import {
+  LOGIN_REWARDS, MAX_AD_GHS, AD_PER_CLAIM_GHS,
+  claimDailyLogin, claimAdReward, ensureDailyReset,
+  totalGhs, btcPerSecond, getResetDayKey, getNextResetTime, fetchBtcPrice,
+} from "@/src/services/firestore";
 
 const fmtBTC = (n: number) => n.toFixed(16);
+const fmtSats = (n: number) => Math.floor(n * 1e8).toLocaleString();
 const fmtUSD = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function Dashboard() {
-  const { user, refresh } = useAuth();
+  const { user, uid } = useAuth();
   const { t } = useT();
-  const [price, setPrice] = useState<BtcPrice | null>(null);
-  const [recent, setRecent] = useState<Transaction[]>([]);
+  const [price, setPrice] = useState<{ usd: number; change_24h: number } | null>(null);
+  const [liveBalance, setLiveBalance] = useState(0);
+  const [claimingDaily, setClaimingDaily] = useState(false);
+  const [watchingAd, setWatchingAd] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState({ h: 0, m: 0, s: 0 });
   const [refreshing, setRefreshing] = useState(false);
-  const [claiming, setClaiming] = useState(false);
-  const [liveBalance, setLiveBalance] = useState(user?.btc_balance ?? 0);
-  const dailyRate = useRef(0);
 
   const pulse = useSharedValue(1);
-  const ringRotate = useSharedValue(0);
+  const ring = useSharedValue(0);
+  const lastTick = useRef<number>(Date.now());
 
-  const isActive = !!user?.active_contract;
+  const totalGH = useMemo(() => (user ? totalGhs(user) : 0), [user]);
+  const isActive = totalGH > 0;
+  const todayKey = getResetDayKey();
+  const alreadyClaimedToday = user?.last_login_claim_day === todayKey;
 
-  const dailyROIMap: Record<string, number> = {
-    starter: 0.00002, pro: 0.0002, elite: 0.001, titan: 0.004,
-  };
+  // Compute the NEXT day number (what user will get if they click claim now)
+  const nextStreakDay = useMemo(() => {
+    if (!user) return 1;
+    if (alreadyClaimedToday) return user.login_streak; // already claimed
+    // Was yesterday's claim a continuation?
+    const yKey = new Date(Date.now() - 86400000);
+    yKey.setUTCHours(yKey.getUTCHours() - 3);
+    const ystr = yKey.toISOString().slice(0, 10);
+    const continued = user.last_login_claim_day === ystr;
+    return continued ? (user.login_streak % 7) + 1 : 1;
+  }, [user, alreadyClaimedToday]);
+  const nextStreakReward = LOGIN_REWARDS[Math.max(0, Math.min(6, nextStreakDay - 1))];
 
+  // Real-time BTC counter — recompute deltas
   useEffect(() => {
-    if (user?.active_contract) {
-      dailyRate.current = dailyROIMap[user.active_contract] || 0;
-    } else {
-      dailyRate.current = 0;
-    }
-    setLiveBalance(user?.btc_balance ?? 0);
-  }, [user?.active_contract, user?.btc_balance]);
-
-  // Animated mining pulse
-  useEffect(() => {
-    if (isActive) {
-      pulse.value = withRepeat(
-        withSequence(
-          withTiming(1.08, { duration: 900, easing: Easing.inOut(Easing.ease) }),
-          withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1, false,
-      );
-      ringRotate.value = withRepeat(withTiming(360, { duration: 6000, easing: Easing.linear }), -1, false);
-    } else {
-      pulse.value = withTiming(1);
-      ringRotate.value = withTiming(0);
-    }
-  }, [isActive]);
-
-  // Live balance counter (per-second accrual)
-  useEffect(() => {
+    if (!user) return;
+    setLiveBalance(user.btc_balance || 0);
+    lastTick.current = Date.now();
     if (!isActive) return;
+    const persec = btcPerSecond(totalGH);
     const id = setInterval(() => {
-      setLiveBalance((b) => b + dailyRate.current / 86400);
+      const now = Date.now();
+      const dt = (now - lastTick.current) / 1000;
+      lastTick.current = now;
+      setLiveBalance((b) => b + persec * dt);
     }, 1000);
     return () => clearInterval(id);
+  }, [user?.btc_balance, totalGH, isActive]);
+
+  // Countdown to 3 AM UTC
+  useEffect(() => {
+    const tick = () => {
+      const next = getNextResetTime();
+      const ms = next.getTime() - Date.now();
+      const h = Math.max(0, Math.floor(ms / 3600000));
+      const m = Math.max(0, Math.floor((ms % 3600000) / 60000));
+      const s = Math.max(0, Math.floor((ms % 60000) / 1000));
+      setCountdown({ h, m, s });
+      // Trigger reset on the client if we crossed boundary
+      if (ms <= 0 && uid) ensureDailyReset(uid).catch(() => {});
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [uid]);
+
+  // Ring animations
+  useEffect(() => {
+    if (isActive) {
+      pulse.value = withRepeat(withSequence(
+        withTiming(1.08, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+      ), -1, false);
+      ring.value = withRepeat(withTiming(360, { duration: 6000, easing: Easing.linear }), -1, false);
+    }
   }, [isActive]);
 
-  const fetchAll = useCallback(async () => {
-    try {
-      const [p, txs] = await Promise.all([
-        apiRequest<BtcPrice>("/price/btc", { auth: false }),
-        apiRequest<Transaction[]>("/transactions"),
-      ]);
-      setPrice(p);
-      setRecent(txs.slice(0, 5));
-    } catch (e) {
-      // ignore
-    }
+  // Price
+  useEffect(() => {
+    fetchBtcPrice().then(setPrice).catch(() => {});
+    const id = setInterval(() => fetchBtcPrice().then(setPrice).catch(() => {}), 60000);
+    return () => clearInterval(id);
   }, []);
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
-
-  const onRefresh = useCallback(async () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await Promise.all([refresh(), fetchAll()]);
+    if (uid) await ensureDailyReset(uid).catch(() => {});
+    await fetchBtcPrice().then(setPrice).catch(() => {});
     setRefreshing(false);
-  }, [refresh, fetchAll]);
+  };
 
-  const claim = async () => {
-    setClaiming(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+  const doClaimDaily = async () => {
+    if (!uid || alreadyClaimedToday) return;
+    setClaimingDaily(true);
+    setError(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try { await claimDailyLogin(uid); }
+    catch (e: any) { setError(e.message || "Claim failed"); }
+    finally { setClaimingDaily(false); }
+  };
+
+  const doWatchAd = async () => {
+    if (!uid || (user?.ad_count_today || 0) >= MAX_AD_GHS) return;
+    setWatchingAd(true);
+    setError(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      await apiRequest("/mining/claim", { method: "POST" });
-      await Promise.all([refresh(), fetchAll()]);
-    } finally {
-      setClaiming(false);
-    }
+      // Simulate ad load + view
+      await new Promise((r) => setTimeout(r, 2500));
+      await claimAdReward(uid);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e: any) { setError(e.message || "Ad failed"); }
+    finally { setWatchingAd(false); }
   };
 
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
-  const ringStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${ringRotate.value}deg` }] }));
+  const ringStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${ring.value}deg` }] }));
 
-  const usdValue = (liveBalance) * (price?.usd ?? 0);
-  const dailyUsd = dailyRate.current * (price?.usd ?? 0);
+  const usd = liveBalance * (price?.usd ?? 0);
+  const dailyBtc = totalGH * 1e-6;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brandPrimary} />}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brandPrimary} />}
       >
-        {/* Header */}
+        {/* Greeting + BTC ticker */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>{t("hello", { name: (user?.name ?? "MINER").toUpperCase() })}</Text>
+            <Text style={styles.greeting}>HELLO, {(user?.name || "MINER").toUpperCase()}</Text>
             <View style={styles.priceRow}>
               <Text style={styles.priceLabel}>BTC</Text>
-              <Text style={styles.priceValue} testID="btc-price">
-                {price ? fmtUSD(price.usd) : "—"}
-              </Text>
+              <Text style={styles.priceValue} testID="btc-price">{price ? fmtUSD(price.usd) : "—"}</Text>
               {price && (
                 <Text style={[styles.priceChange, { color: price.change_24h >= 0 ? colors.success : colors.error }]}>
                   {price.change_24h >= 0 ? "▲" : "▼"} {Math.abs(price.change_24h).toFixed(2)}%
@@ -136,7 +163,7 @@ export default function Dashboard() {
           <View style={[styles.statusDot, { backgroundColor: isActive ? colors.success : colors.onSurfaceTertiary }]} />
         </View>
 
-        {/* Main BTC balance + animated ring */}
+        {/* Balance + ring */}
         <LinearGradient colors={["#1a1206", "#0B0E14"]} style={styles.heroCard}>
           <View style={styles.ringContainer}>
             <Animated.View style={[styles.ringOuter, ringStyle]}>
@@ -146,97 +173,149 @@ export default function Dashboard() {
               <Ionicons name="logo-bitcoin" size={48} color={colors.brandPrimary} />
             </Animated.View>
           </View>
-          <Text style={styles.heroLabel}>{t("btc_balance")}</Text>
+          <Text style={styles.heroLabel}>YOUR BTC BALANCE</Text>
           <Text style={styles.heroValue} testID="btc-balance">{fmtBTC(liveBalance)}</Text>
-          <Text style={styles.heroSub}>≈ {fmtUSD(usdValue)}</Text>
+          <View style={styles.heroSubRow}>
+            <Text style={styles.heroSub}>{fmtSats(liveBalance)} sats</Text>
+            <Text style={styles.heroSub}>≈ {fmtUSD(usd)}</Text>
+          </View>
         </LinearGradient>
 
-        {/* Stat grid */}
-        <View style={styles.grid}>
-          <StatCard
-            icon="speedometer"
-            label={t("hash_rate")}
-            value={isActive ? `${user?.hash_rate_ghs.toLocaleString()} GH/s` : t("offline")}
-            accent={isActive ? colors.success : colors.onSurfaceTertiary}
-            testID="hash-rate-card"
-          />
-          <StatCard
-            icon="trending-up"
-            label={t("earnings_24h")}
-            value={isActive ? `${fmtBTC(dailyRate.current)}` : "—"}
-            sub={isActive ? `≈ ${fmtUSD(dailyUsd)}` : ""}
-            accent={colors.brandPrimary}
-            testID="earnings-card"
-          />
-          <StatCard
-            icon="layers"
-            label={t("total_earned")}
-            value={fmtBTC(user?.total_earned ?? 0)}
-            accent={colors.onSurface}
-            testID="total-earned-card"
-          />
-          <StatCard
-            icon="time"
-            label={t("status")}
-            value={isActive ? t("active") : t("inactive")}
-            accent={isActive ? colors.success : colors.warning}
-            testID="status-card"
-          />
+        {/* Countdown to 3 AM UTC */}
+        <View style={styles.countdownCard} testID="countdown-card">
+          <View style={styles.countdownLeft}>
+            <Ionicons name="time-outline" size={18} color={colors.brandPrimary} />
+            <Text style={styles.countdownLabel}>NEXT DAILY RESET (3:00 UTC)</Text>
+          </View>
+          <Text style={styles.countdownValue}>
+            {String(countdown.h).padStart(2, "0")}:{String(countdown.m).padStart(2, "0")}:{String(countdown.s).padStart(2, "0")}
+          </Text>
         </View>
 
-        {/* Claim button */}
-        {isActive && (
-          <Pressable
-            testID="claim-rewards-button"
-            onPress={claim}
-            disabled={claiming}
-            style={({ pressed }) => [styles.claimBtn, pressed && { opacity: 0.85 }]}
-          >
-            {claiming ? (
-              <ActivityIndicator color={colors.onBrandPrimary} />
-            ) : (
-              <>
-                <Ionicons name="download" size={20} color={colors.onBrandPrimary} />
-                <Text style={styles.claimText}>{t("claim_rewards")}</Text>
-              </>
-            )}
-          </Pressable>
-        )}
+        {/* Mining power breakdown */}
+        <Text style={styles.sectionTitle}>TODAY'S MINING POWER</Text>
+        <View style={styles.breakdownCard}>
+          <PowerRow
+            icon="calendar"
+            label="Daily Login"
+            value={user?.daily_login_ghs ?? 0}
+            sub={`Day ${user?.login_streak || 0}/7${alreadyClaimedToday ? "" : ` (next: +${nextStreakReward})`}`}
+            color={colors.brandPrimary}
+            testID="power-row-login"
+          />
+          <PowerRow
+            icon="play-circle"
+            label="Ad Rewards"
+            value={user?.ad_reward_ghs ?? 0}
+            sub={`${user?.ad_count_today || 0}/${MAX_AD_GHS} ads watched today`}
+            color="#A78BFA"
+            testID="power-row-ads"
+          />
+          <PowerRow
+            icon="hardware-chip"
+            label="Purchased GH"
+            value={user?.purchased_ghs ?? 0}
+            sub={`${(user?.active_contracts || []).length} active contract${(user?.active_contracts || []).length === 1 ? "" : "s"}`}
+            color={colors.success}
+            testID="power-row-purchased"
+          />
+          {(user?.permanent_bonus_ghs ?? 0) > 0 && (
+            <PowerRow
+              icon="people"
+              label="Referral Bonus"
+              value={user?.permanent_bonus_ghs ?? 0}
+              sub="Permanent boost"
+              color="#FF6F61"
+              testID="power-row-referral"
+            />
+          )}
+          <View style={styles.totalRow} testID="power-total-row">
+            <Text style={styles.totalLabel}>TOTAL</Text>
+            <Text style={styles.totalValue}>{totalGH.toFixed(1)} GH/s</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>EST. 24H EARNINGS</Text>
+            <Text style={[styles.totalValue, { color: colors.brandPrimary, fontSize: 16 }]}>
+              {dailyBtc.toFixed(10)} BTC ≈ {fmtUSD(dailyBtc * (price?.usd ?? 0))}
+            </Text>
+          </View>
+        </View>
 
-        {!isActive && (
-          <View style={styles.emptyCard} testID="empty-rig">
-            <Ionicons name="hardware-chip-outline" size={40} color={colors.brandPrimary} />
-            <Text style={styles.emptyTitle}>{t("no_active_rig")}</Text>
-            <Text style={styles.emptySub}>{t("activate_from_plans")}</Text>
+        {error && (
+          <View style={styles.errBox} testID="dashboard-error">
+            <Ionicons name="alert-circle" size={16} color={colors.error} />
+            <Text style={styles.errText}>{error}</Text>
           </View>
         )}
 
-        {/* Recent activity */}
-        <Text style={styles.sectionTitle}>{t("recent_activity")}</Text>
-        <View style={styles.activityCard}>
-          {recent.length === 0 ? (
-            <Text style={styles.emptyText}>{t("no_activity")}</Text>
+        {/* Daily Login Claim Button */}
+        <Pressable
+          testID="claim-daily-button"
+          onPress={doClaimDaily}
+          disabled={alreadyClaimedToday || claimingDaily}
+          style={({ pressed }) => [
+            styles.claimBtn,
+            { opacity: alreadyClaimedToday ? 0.45 : pressed ? 0.85 : 1 },
+          ]}
+        >
+          {claimingDaily ? (
+            <ActivityIndicator color={colors.onBrandPrimary} />
+          ) : alreadyClaimedToday ? (
+            <>
+              <Ionicons name="checkmark-circle" size={20} color={colors.onBrandPrimary} />
+              <Text style={styles.claimText}>CLAIMED · DAY {user?.login_streak}/7</Text>
+            </>
           ) : (
-            recent.map((tx) => (
-              <View key={tx.id} style={styles.txRow} testID={`tx-row-${tx.id}`}>
-                <View style={[styles.txIcon, { backgroundColor: tx.type === "reward" ? "#003318" : colors.surfaceTertiary }]}>
-                  <Ionicons
-                    name={tx.type === "reward" ? "arrow-down" : "card"}
-                    size={16}
-                    color={tx.type === "reward" ? colors.success : colors.onSurfaceSecondary}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.txDesc}>{tx.description}</Text>
-                  <Text style={styles.txTime}>{new Date(tx.created_at).toLocaleString()}</Text>
-                </View>
-                <Text style={[styles.txAmount, { color: tx.type === "reward" ? colors.success : colors.onSurface }]}>
-                  {tx.amount_btc > 0 ? `+${fmtBTC(tx.amount_btc)}` : "—"}
+            <>
+              <Ionicons name="gift" size={20} color={colors.onBrandPrimary} />
+              <Text style={styles.claimText}>CLAIM DAILY · DAY {nextStreakDay}/7 (+{nextStreakReward} GH/s)</Text>
+            </>
+          )}
+        </Pressable>
+
+        {/* Streak dots */}
+        <View style={styles.streakRow} testID="streak-row">
+          {[1, 2, 3, 4, 5, 6, 7].map((d) => {
+            const claimed = (user?.login_streak ?? 0) >= d && alreadyClaimedToday;
+            const active = d === nextStreakDay && !alreadyClaimedToday;
+            return (
+              <View key={d} style={[styles.streakDot, claimed && styles.streakDotClaimed, active && styles.streakDotActive]}>
+                <Text style={[styles.streakDotText, claimed && { color: colors.onBrandPrimary }]}>{d}</Text>
+                <Text style={[styles.streakDotReward, claimed && { color: colors.onBrandPrimary }]}>
+                  {LOGIN_REWARDS[d - 1]}
                 </Text>
               </View>
-            ))
-          )}
+            );
+          })}
         </View>
+
+        {/* Watch Ad button */}
+        <Pressable
+          testID="watch-ad-button"
+          onPress={doWatchAd}
+          disabled={watchingAd || (user?.ad_count_today || 0) >= MAX_AD_GHS}
+          style={({ pressed }) => [
+            styles.adBtn,
+            { opacity: (user?.ad_count_today || 0) >= MAX_AD_GHS ? 0.45 : pressed ? 0.85 : 1 },
+          ]}
+        >
+          {watchingAd ? (
+            <>
+              <ActivityIndicator color={colors.brandPrimary} />
+              <Text style={styles.adText}>LOADING AD...</Text>
+            </>
+          ) : (user?.ad_count_today || 0) >= MAX_AD_GHS ? (
+            <>
+              <Ionicons name="checkmark-done" size={20} color={colors.brandPrimary} />
+              <Text style={styles.adText}>DAILY AD LIMIT REACHED (8/8)</Text>
+            </>
+          ) : (
+            <>
+              <Ionicons name="play-circle" size={20} color={colors.brandPrimary} />
+              <Text style={styles.adText}>WATCH AD · +{AD_PER_CLAIM_GHS} GH/s ({user?.ad_count_today || 0}/{MAX_AD_GHS})</Text>
+            </>
+          )}
+        </Pressable>
 
         <Text style={styles.disclaimer}>{t("disclaimer")}</Text>
       </ScrollView>
@@ -244,21 +323,26 @@ export default function Dashboard() {
   );
 }
 
-function StatCard({ icon, label, value, sub, accent, testID }: any) {
+function PowerRow({ icon, label, value, sub, color, testID }: any) {
   return (
-    <View style={styles.statCard} testID={testID}>
-      <Ionicons name={icon} size={18} color={accent} />
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, { color: accent }]} numberOfLines={1}>{value}</Text>
-      {sub ? <Text style={styles.statSub}>{sub}</Text> : null}
+    <View style={styles.powerRow} testID={testID}>
+      <View style={[styles.powerIcon, { backgroundColor: color + "22", borderColor: color }]}>
+        <Ionicons name={icon} size={18} color={color} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.powerLabel}>{label}</Text>
+        <Text style={styles.powerSub}>{sub}</Text>
+      </View>
+      <Text style={[styles.powerValue, { color }]}>{Number(value || 0).toFixed(1)} GH/s</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
-  scroll: { padding: spacing.lg, paddingBottom: spacing.xxxl },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.lg },
+  scroll: { padding: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
+
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   greeting: { color: colors.onSurfaceSecondary, fontSize: 12, letterSpacing: 2, fontWeight: "700" },
   priceRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm, marginTop: spacing.xs },
   priceLabel: { color: colors.brandPrimary, fontWeight: "900", letterSpacing: 1 },
@@ -266,56 +350,48 @@ const styles = StyleSheet.create({
   priceChange: { fontSize: 12, fontWeight: "700" },
   statusDot: { width: 12, height: 12, borderRadius: 6 },
 
-  heroCard: {
-    borderRadius: radius.lg, padding: spacing.xl, alignItems: "center",
-    borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg,
-  },
+  heroCard: { borderRadius: radius.lg, padding: spacing.xl, alignItems: "center", borderWidth: 1, borderColor: colors.border },
   ringContainer: { width: 140, height: 140, alignItems: "center", justifyContent: "center", marginBottom: spacing.md },
-  ringOuter: {
-    position: "absolute", width: 140, height: 140, borderRadius: 70,
-    borderWidth: 2, borderColor: colors.brandPrimary, borderStyle: "dashed",
-  },
+  ringOuter: { position: "absolute", width: 140, height: 140, borderRadius: 70, borderWidth: 2, borderColor: colors.brandPrimary, borderStyle: "dashed" },
   ringNotch: { position: "absolute", top: -6, left: 64, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.brandPrimary },
-  ringInner: {
-    width: 100, height: 100, borderRadius: 50, backgroundColor: "#241704",
-    alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.brandPrimary,
-  },
+  ringInner: { width: 100, height: 100, borderRadius: 50, backgroundColor: "#241704", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.brandPrimary },
   heroLabel: { color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 2, fontWeight: "700", marginTop: spacing.sm },
   heroValue: { color: colors.onSurface, fontSize: 22, fontWeight: "900", letterSpacing: 0.5, marginTop: spacing.xs, fontVariant: ["tabular-nums"] },
-  heroSub: { color: colors.brandPrimary, fontSize: 14, fontWeight: "700", marginTop: spacing.xs },
+  heroSubRow: { flexDirection: "row", gap: spacing.lg, marginTop: spacing.sm },
+  heroSub: { color: colors.brandPrimary, fontSize: 13, fontWeight: "700" },
 
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginBottom: spacing.lg },
-  statCard: {
-    flexBasis: "47%", flexGrow: 1, backgroundColor: colors.surfaceSecondary,
-    borderRadius: radius.md, padding: spacing.lg, borderWidth: 1, borderColor: colors.border,
-    gap: spacing.xs,
-  },
-  statLabel: { color: colors.onSurfaceTertiary, fontSize: 10, letterSpacing: 1.5, fontWeight: "700" },
-  statValue: { color: colors.onSurface, fontSize: 18, fontWeight: "900", letterSpacing: 0.5 },
-  statSub: { color: colors.onSurfaceSecondary, fontSize: 11 },
+  countdownCard: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border },
+  countdownLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  countdownLabel: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
+  countdownValue: { color: colors.brandPrimary, fontWeight: "900", fontSize: 18, fontVariant: ["tabular-nums"], letterSpacing: 1 },
 
-  claimBtn: {
-    backgroundColor: colors.brandPrimary, padding: spacing.lg, borderRadius: radius.md,
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm,
-    marginBottom: spacing.lg,
-  },
-  claimText: { color: colors.onBrandPrimary, fontWeight: "900", letterSpacing: 2 },
+  sectionTitle: { color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 2, fontWeight: "800", marginTop: spacing.sm },
+  breakdownCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: spacing.sm },
+  powerRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.xs },
+  powerIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", borderWidth: 1 },
+  powerLabel: { color: colors.onSurface, fontWeight: "700" },
+  powerSub: { color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 2 },
+  powerValue: { fontWeight: "900", fontSize: 15 },
 
-  emptyCard: {
-    backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.xl,
-    alignItems: "center", borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg, gap: spacing.sm,
-  },
-  emptyTitle: { color: colors.onSurface, fontWeight: "800", fontSize: 16 },
-  emptySub: { color: colors.onSurfaceSecondary, textAlign: "center" },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: spacing.sm, marginTop: spacing.xs },
+  totalLabel: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
+  totalValue: { color: colors.onSurface, fontWeight: "900", fontSize: 18 },
 
-  sectionTitle: { color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 2, fontWeight: "800", marginBottom: spacing.sm },
-  activityCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
-  emptyText: { color: colors.onSurfaceTertiary, padding: spacing.lg, textAlign: "center" },
-  txRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.divider },
-  txIcon: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  txDesc: { color: colors.onSurface, fontWeight: "600" },
-  txTime: { color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 2 },
-  txAmount: { fontWeight: "800", fontSize: 13 },
+  errBox: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: "#3D0C07", padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.error },
+  errText: { color: "#FFB4AE", flex: 1 },
 
-  disclaimer: { color: colors.onSurfaceTertiary, fontSize: 11, textAlign: "center", marginTop: spacing.xl, lineHeight: 16 },
+  claimBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, backgroundColor: colors.brandPrimary, padding: spacing.lg, borderRadius: radius.md },
+  claimText: { color: colors.onBrandPrimary, fontWeight: "900", letterSpacing: 1.2, fontSize: 13 },
+
+  streakRow: { flexDirection: "row", gap: spacing.xs, justifyContent: "space-between" },
+  streakDot: { flex: 1, aspectRatio: 1, borderRadius: radius.sm, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", gap: 2 },
+  streakDotClaimed: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+  streakDotActive: { borderColor: colors.brandPrimary, borderWidth: 2 },
+  streakDotText: { color: colors.onSurface, fontWeight: "900", fontSize: 12 },
+  streakDotReward: { color: colors.onSurfaceTertiary, fontSize: 9, fontWeight: "700" },
+
+  adBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, backgroundColor: "transparent", padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brandPrimary },
+  adText: { color: colors.brandPrimary, fontWeight: "900", letterSpacing: 1.2, fontSize: 13 },
+
+  disclaimer: { color: colors.onSurfaceTertiary, fontSize: 11, textAlign: "center", marginTop: spacing.md, lineHeight: 16 },
 });

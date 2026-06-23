@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl,
 } from "react-native";
@@ -7,7 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { apiRequest, Contract, formatCurrency, priceForUser } from "@/src/services/api";
+import { CONTRACTS_CATALOG, activateContract, priceForUser, formatCurrency } from "@/src/services/firestore";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { useT } from "@/src/i18n";
 import { colors, spacing, radius } from "@/src/theme/tokens";
@@ -22,51 +22,29 @@ const tierAccent: Record<string, string> = {
 };
 
 export default function Contracts() {
-  const { user, refresh } = useAuth();
+  const { user, uid } = useAuth();
   const { t } = useT();
-  const [contracts, setContracts] = useState<Contract[]>([]);
-  const [loading, setLoading] = useState(true);
   const [activatingId, setActivatingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetch = useCallback(async () => {
-    try {
-      const c = await apiRequest<Contract[]>("/contracts", { auth: false });
-      setContracts(c);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const activeIds = new Set((user?.active_contracts || []).map((c) => c.id));
 
-  useEffect(() => { fetch(); }, [fetch]);
+  const onRefresh = async () => { setRefreshing(true); setTimeout(() => setRefreshing(false), 600); };
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await Promise.all([fetch(), refresh()]);
-    setRefreshing(false);
-  };
-
-  const activate = async (c: Contract) => {
+  const activate = async (c: typeof CONTRACTS_CATALOG[number]) => {
+    if (!uid) return;
     setActivatingId(c.id);
-    setPaymentMsg(null);
+    setError(null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     try {
-      if (c.price_usd === 0) {
-        await apiRequest(`/contracts/${c.id}/start`, { method: "POST" });
-        await refresh();
+      if (c.price_usd > 0) {
+        setError("Payments are not yet activated. Razorpay keys required in backend .env.");
       } else {
-        // Try creating a Razorpay order — backend will return 503 if not configured
-        try {
-          await apiRequest(`/payments/order`, { method: "POST", body: { contract_id: c.id } });
-          setPaymentMsg(t("payments_disabled_sub"));
-        } catch (e: any) {
-          setPaymentMsg(e.message?.includes("Payments") ? t("payments_disabled_sub") : e.message);
-        }
+        await activateContract(uid, c.id);
       }
-    } finally {
-      setActivatingId(null);
-    }
+    } catch (e: any) { setError(e.message || "Activation failed"); }
+    finally { setActivatingId(null); }
   };
 
   return (
@@ -80,81 +58,71 @@ export default function Contracts() {
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brandPrimary} />}
       >
-        {paymentMsg && (
-          <View style={styles.payNotice} testID="payment-notice">
+        {error && (
+          <View style={styles.payNotice}>
             <Ionicons name="information-circle" size={18} color={colors.warning} />
-            <Text style={styles.payNoticeText}>{t("payments_disabled")} {paymentMsg}</Text>
+            <Text style={styles.payNoticeText}>{error}</Text>
           </View>
         )}
 
-        {loading ? (
-          <ActivityIndicator color={colors.brandPrimary} style={{ marginTop: spacing.xxl }} />
-        ) : (
-          contracts.map((c) => {
-            const isActive = user?.active_contract === c.id;
-            const accent = tierAccent[c.tier] || colors.brandPrimary;
-            const { amount, currency } = priceForUser(c, user);
-            const priceLabel = formatCurrency(amount, currency);
-            return (
-              <View key={c.id} style={styles.card} testID={`contract-card-${c.id}`}>
-                <Image source={{ uri: HERO_IMG }} style={styles.cardBg} contentFit="cover" />
-                <LinearGradient
-                  colors={["transparent", "rgba(11,14,20,0.85)", colors.surface]}
-                  style={styles.cardScrim}
-                />
-                <View style={styles.cardContent}>
-                  <View style={styles.cardHeader}>
-                    <View style={[styles.tierBadge, { backgroundColor: accent }]}>
-                      <Text style={[styles.tierBadgeText, { color: colors.onBrandPrimary }]}>{c.tier.toUpperCase()}</Text>
+        {CONTRACTS_CATALOG.map((c) => {
+          const isActive = activeIds.has(c.id);
+          const accent = tierAccent[c.tier] || colors.brandPrimary;
+          const { amount, currency } = priceForUser(c, user);
+          const priceLabel = formatCurrency(amount, currency);
+          return (
+            <View key={c.id} style={styles.card} testID={`contract-card-${c.id}`}>
+              <Image source={{ uri: HERO_IMG }} style={styles.cardBg} contentFit="cover" />
+              <LinearGradient colors={["transparent", "rgba(11,14,20,0.85)", colors.surface]} style={styles.cardScrim} />
+              <View style={styles.cardContent}>
+                <View style={styles.cardHeader}>
+                  <View style={[styles.tierBadge, { backgroundColor: accent }]}>
+                    <Text style={[styles.tierBadgeText, { color: colors.onBrandPrimary }]}>{c.tier.toUpperCase()}</Text>
+                  </View>
+                  {isActive && (
+                    <View style={styles.activeBadge}>
+                      <View style={styles.activeDot} />
+                      <Text style={styles.activeText}>ACTIVE</Text>
                     </View>
-                    {isActive && (
-                      <View style={styles.activeBadge}>
-                        <View style={styles.activeDot} />
-                        <Text style={styles.activeText}>ACTIVE</Text>
-                      </View>
-                    )}
+                  )}
+                </View>
+
+                <Text style={styles.cardTitle}>{c.name}</Text>
+                <Text style={styles.cardDesc}>{c.description}</Text>
+
+                <View style={styles.specRow}>
+                  <Spec label={t("hash_power")} value={`${c.hash_rate_ghs.toLocaleString()} GH/s`} />
+                  <Spec label={t("duration")} value={`${c.duration_days} ${t("days")}`} />
+                </View>
+
+                <View style={styles.cardFooter}>
+                  <View>
+                    <Text style={styles.priceLabel}>{t("price")}</Text>
+                    <Text style={styles.priceValue}>{amount === 0 ? t("free") : priceLabel}</Text>
                   </View>
-
-                  <Text style={styles.cardTitle}>{c.name}</Text>
-                  <Text style={styles.cardDesc}>{c.description}</Text>
-
-                  <View style={styles.specRow}>
-                    <Spec label={t("hash_power")} value={`${c.hash_rate_ghs.toLocaleString()} GH/s`} />
-                    <Spec label={t("duration")} value={`${c.duration_days} ${t("days")}`} />
-                    <Spec label={t("daily_roi")} value={`${c.daily_btc_roi} BTC`} />
-                  </View>
-
-                  <View style={styles.cardFooter}>
-                    <View>
-                      <Text style={styles.priceLabel}>{t("price")}</Text>
-                      <Text style={styles.priceValue}>
-                        {amount === 0 ? t("free") : priceLabel}
+                  <Pressable
+                    testID={`contract-start-${c.id}`}
+                    disabled={isActive || activatingId === c.id}
+                    onPress={() => activate(c)}
+                    style={({ pressed }) => [
+                      styles.startBtn,
+                      { backgroundColor: isActive ? colors.surfaceTertiary : colors.brandPrimary },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    {activatingId === c.id ? (
+                      <ActivityIndicator color={colors.onBrandPrimary} />
+                    ) : (
+                      <Text style={[styles.startText, { color: isActive ? colors.onSurfaceSecondary : colors.onBrandPrimary }]}>
+                        {isActive ? t("active") : amount === 0 ? t("start_plan") : t("buy_plan")}
                       </Text>
-                    </View>
-                    <Pressable
-                      testID={`contract-start-${c.id}`}
-                      disabled={isActive || activatingId === c.id}
-                      onPress={() => activate(c)}
-                      style={({ pressed }) => [
-                        styles.startBtn,
-                        { backgroundColor: isActive ? colors.surfaceTertiary : colors.brandPrimary },
-                        pressed && { opacity: 0.85 },
-                      ]}
-                    >
-                      {activatingId === c.id ? (
-                        <ActivityIndicator color={colors.onBrandPrimary} />
-                      ) : (
-                        <Text style={[styles.startText, { color: isActive ? colors.onSurfaceSecondary : colors.onBrandPrimary }]}>
-                          {isActive ? t("active") : amount === 0 ? t("start_plan") : t("buy_plan")}
-                        </Text>
-                      )}
-                    </Pressable>
-                  </View>
+                    )}
+                  </Pressable>
                 </View>
               </View>
-            );
-          })
-        )}
+            </View>
+          );
+        })}
 
         <Text style={styles.disclaimer}>{t("disclaimer")}</Text>
       </ScrollView>
@@ -178,7 +146,10 @@ const styles = StyleSheet.create({
   headerSub: { color: colors.onSurfaceSecondary, marginTop: spacing.xs },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.lg },
 
-  card: { borderRadius: radius.lg, overflow: "hidden", minHeight: 320, borderWidth: 1, borderColor: colors.border },
+  payNotice: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.warning, padding: spacing.md, borderRadius: radius.md },
+  payNoticeText: { color: colors.onSurface, flex: 1, fontSize: 12 },
+
+  card: { borderRadius: radius.lg, overflow: "hidden", minHeight: 300, borderWidth: 1, borderColor: colors.border },
   cardBg: { position: "absolute", width: "100%", height: "100%" },
   cardScrim: { position: "absolute", width: "100%", height: "100%" },
   cardContent: { padding: spacing.lg, flex: 1, justifyContent: "flex-end", gap: spacing.md },
@@ -201,6 +172,4 @@ const styles = StyleSheet.create({
   startText: { fontWeight: "900", letterSpacing: 1.5 },
 
   disclaimer: { color: colors.onSurfaceTertiary, fontSize: 11, textAlign: "center", marginTop: spacing.lg, lineHeight: 16 },
-  payNotice: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.warning, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.md },
-  payNoticeText: { color: colors.onSurface, flex: 1, fontSize: 12, lineHeight: 18 },
 });

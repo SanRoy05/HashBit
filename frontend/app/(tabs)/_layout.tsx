@@ -6,17 +6,17 @@ import { colors } from "@/src/theme/tokens";
 import { View, ActivityIndicator } from "react-native";
 
 export default function TabsLayout() {
-  const { user, bootstrapping } = useAuth();
+  const { uid, user, bootstrapping } = useAuth();
   const { t } = useT();
 
-  if (bootstrapping) {
+  if (bootstrapping || (uid && !user)) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator color={colors.brandPrimary} />
       </View>
     );
   }
-  if (!user) return <Redirect href="/(auth)/login" />;
+  if (!uid) return <Redirect href="/(auth)/login" />;
 
   return (
     <Tabs

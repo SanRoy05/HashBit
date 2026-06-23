@@ -1,78 +1,73 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiRequest, clearToken, setToken, getToken, UserPublic } from "@/src/services/api";
+import {
+  watchAuth, subscribeUser, ensureDailyReset, loginUser, registerUser, logoutUser, User,
+} from "@/src/services/firestore";
 import { initLocale, setLocale, Locale } from "@/src/i18n";
 
 type AuthState = {
-  user: UserPublic | null;
+  user: User | null;
+  uid: string | null;
   loading: boolean;
   bootstrapping: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name?: string, referralCode?: string) => Promise<void>;
   logout: () => Promise<void>;
-  refresh: () => Promise<void>;
-  setUser: (u: UserPublic | null) => void;
 };
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserPublic | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [uid, setUid] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [bootstrapping, setBootstrapping] = useState(true);
-
-  const refresh = useCallback(async () => {
-    try {
-      const u = await apiRequest<UserPublic>("/auth/me");
-      setUser(u);
-      // Sync server-side language preference into i18n
-      if (u.language) await setLocale(u.language as Locale);
-    } catch {
-      setUser(null);
-      await clearToken();
-    }
-  }, []);
 
   useEffect(() => {
     (async () => {
       await initLocale();
-      const t = await getToken();
-      if (t) await refresh();
-      setBootstrapping(false);
     })();
-  }, [refresh]);
+
+    let userUnsub: (() => void) | null = null;
+    const authUnsub = watchAuth(async (fb) => {
+      if (userUnsub) { userUnsub(); userUnsub = null; }
+      if (!fb) {
+        setUid(null);
+        setUser(null);
+        setBootstrapping(false);
+        return;
+      }
+      setUid(fb.uid);
+      try { await ensureDailyReset(fb.uid); } catch {}
+      userUnsub = subscribeUser(fb.uid, (u) => {
+        setUser(u);
+        if (u?.language) setLocale(u.language as Locale).catch(() => {});
+        setBootstrapping(false);
+      });
+    });
+
+    return () => { authUnsub(); if (userUnsub) userUnsub(); };
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true);
-    try {
-      const { access_token } = await apiRequest<{ access_token: string }>("/auth/login", {
-        method: "POST", body: { email, password }, auth: false,
-      });
-      await setToken(access_token);
-      await refresh();
-    } finally { setLoading(false); }
-  }, [refresh]);
+    try { await loginUser(email, password); }
+    finally { setLoading(false); }
+  }, []);
 
   const register = useCallback(async (email: string, password: string, name?: string, referralCode?: string) => {
     setLoading(true);
-    try {
-      const body: any = { email, password };
-      if (name) body.name = name;
-      if (referralCode) body.referral_code = referralCode;
-      const { access_token } = await apiRequest<{ access_token: string }>("/auth/register", {
-        method: "POST", body, auth: false,
-      });
-      await setToken(access_token);
-      await refresh();
-    } finally { setLoading(false); }
-  }, [refresh]);
+    try { await registerUser(email, password, name || "", referralCode); }
+    finally { setLoading(false); }
+  }, []);
 
   const logout = useCallback(async () => {
-    await clearToken();
+    await logoutUser();
     setUser(null);
+    setUid(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, bootstrapping, login, register, logout, refresh, setUser }}>
+    <AuthContext.Provider value={{ user, uid, loading, bootstrapping, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
