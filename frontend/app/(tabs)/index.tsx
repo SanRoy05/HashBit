@@ -182,7 +182,12 @@ export default function Dashboard() {
         </LinearGradient>
 
         {/* Countdown to 3 AM UTC */}
-        <View style={styles.countdownCard} testID="countdown-card">
+        <View
+          style={styles.countdownCard}
+          testID="countdown-card"
+          accessible
+          accessibilityLabel={`Next daily reset in ${countdown.h} hours ${countdown.m} minutes ${countdown.s} seconds`}
+        >
           <View style={styles.countdownLeft}>
             <Ionicons name="time-outline" size={18} color={colors.brandPrimary} />
             <Text style={styles.countdownLabel} numberOfLines={1}>NEXT RESET</Text>
